@@ -40,7 +40,7 @@ try {
         <!-- Header Section -->
         <div class="row mb-4">
             <div class="col-md-8">
-                <h2><i class="fa-solid fa-users me-2"></i>Thông Tin Người Dùng</h2>
+                <h2><i class="fa-solid fa-users me-2"></i>Thông Tin Người Vi Phạm</h2>
             </div>
         </div>
 

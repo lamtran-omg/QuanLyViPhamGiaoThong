@@ -8,7 +8,7 @@ $adminName = isset($_SESSION['admin_name']) ? $_SESSION['admin_name'] : 'Admin';
     <div class="container-fluid px-4">
         <!-- Brand -->
         <a class="navbar-brand fw-bold text-primary" href="/bai3/admin/index.php">
-            <i class="fa-solid fa-user-shield me-2"></i><span>Vi Phạm Admin</span>
+            <i class="fa-solid fa-user-shield me-2"></i><span>Quản Lý Vi Phạm</span>
         </a>
         
         <!-- Toggler Button -->
@@ -33,7 +33,7 @@ $adminName = isset($_SESSION['admin_name']) ? $_SESSION['admin_name'] : 'Admin';
                     </li>
                     <li class="nav-item">
                         <a class="nav-link text-white" href="/bai3/admin/users.php" title="Xem thông tin người dùng">
-                            <i class="fa-solid fa-users me-1"></i> Người Dùng
+                            <i class="fa-solid fa-users me-1"></i> Người Vi Phạm
                         </a>
                     </li>
                     <?php require_once __DIR__ . '/helpers/auth.php'; ?>

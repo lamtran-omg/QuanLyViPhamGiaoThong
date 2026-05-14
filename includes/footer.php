@@ -8,8 +8,7 @@
     <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
     <!-- Bootstrap JS -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
-    <!-- Form Handler (Load SAU jQuery & Bootstrap) -->
-    <script src="/bai3/assets/js/form_handler.js?v=<?php echo time(); ?>"></script>
+    <!-- Form Handler đã được chuyển vào manage.php để tối ưu -->
     <!-- Session Timer (Countdown real-time) -->
     <script src="/bai3/assets/js/session-timer.js"></script>
     <!-- Custom Script (with cache bust) -->

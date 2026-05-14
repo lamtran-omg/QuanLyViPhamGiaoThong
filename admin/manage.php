@@ -594,8 +594,6 @@ function previewImage() {
 }
 
 function editHs(hsData) {
-    // Không dùng reset() vì nó sẽ reset disabled attribute
-    // Clear fields individually
     document.getElementById('frmMaHoSo').value = '';
     document.getElementById('frmEvidenceImage').value = '';
     document.getElementById('imagePreview').innerHTML = '';
@@ -653,41 +651,41 @@ function viewHsDetail(maHoSo) {
             const img = data.image;
             
             let detailHtml = `
-                <div class="row mb-4">
+                <div class="row mb-4 text-white">
                     <div class="col-md-6">
-                        <h6 class="text-muted mb-3">Thông Tin Hồ Sơ</h6>
-                        <table class="table table-sm">
+                        <h6 class="text-white fw-bold mb-3 border-bottom pb-2">Thông Tin Hồ Sơ</h6>
+                        <table class="table table-sm table-borderless text-white">
                             <tr>
-                                <th>Mã Hồ Sơ:</th>
-                                <td><strong>${hs.MaHoSo}</strong></td>
+                                <th style="width: 40%; color: #e2e8f0;">Mã Hồ Sơ:</th>
+                                <td style="color: white;"><strong>${hs.MaHoSo}</strong></td>
                             </tr>
                             <tr>
-                                <th>Biển Số Xe:</th>
-                                <td><strong>${hs.BienSoXe}</strong></td>
+                                <th style="color: #e2e8f0;">Biển Số Xe:</th>
+                                <td style="color: white;"><strong>${hs.BienSoXe}</strong></td>
                             </tr>
                             <tr>
-                                <th>Lỗi Vi Phạm:</th>
-                                <td><strong>${hs.TenLoi}</strong></td>
+                                <th style="color: #e2e8f0;">Lỗi Vi Phạm:</th>
+                                <td style="color: white;"><strong>${hs.TenLoi}</strong></td>
                             </tr>
                             <tr>
-                                <th>Mức Phạt:</th>
-                                <td><strong>${parseInt(hs.MucPhatTien).toLocaleString('vi-VN')}₫</strong></td>
+                                <th style="color: #e2e8f0;">Mức Phạt:</th>
+                                <td style="color: white;"><strong>${parseInt(hs.MucPhatTien).toLocaleString('vi-VN')}₫</strong></td>
                             </tr>
                             <tr>
-                                <th>Hình Phạt Bổ Sung:</th>
-                                <td><small>${hs.HinhThucPhatBoSung || 'Không'}</small></td>
+                                <th style="color: #e2e8f0;">Hình Phạt Bổ Sung:</th>
+                                <td style="color: white;"><small>${hs.HinhThucPhatBoSung || 'Không'}</small></td>
                             </tr>
                             <tr>
-                                <th>Thời Gian:</th>
-                                <td>${hs.ThoiGianViPham}</td>
+                                <th style="color: #e2e8f0;">Thời Gian:</th>
+                                <td style="color: white;">${hs.ThoiGianViPham}</td>
                             </tr>
                             <tr>
-                                <th>Địa Điểm:</th>
-                                <td>${hs.DiaDiemViPham}</td>
+                                <th style="color: #e2e8f0;">Địa Điểm:</th>
+                                <td style="color: white;">${hs.DiaDiemViPham}</td>
                             </tr>
                             <tr>
-                                <th>Trạng Thái:</th>
-                                <td>
+                                <th style="color: #e2e8f0;">Trạng Thái:</th>
+                                <td style="color: white;">
                                     <span class="badge bg-${hs.TrangThai=='Đã nộp phạt'?'success':'warning text-dark'}">
                                         ${hs.TrangThai}
                                     </span>
@@ -697,39 +695,39 @@ function viewHsDetail(maHoSo) {
                     </div>
                     
                     <div class="col-md-6">
-                        <h6 class="text-muted mb-3">Thông Tin Chủ Xe</h6>
-                        <table class="table table-sm">
+                        <h6 class="text-white fw-bold mb-3 border-bottom pb-2">Thông Tin Chủ Xe</h6>
+                        <table class="table table-sm table-borderless text-white">
                             <tr>
-                                <th>Chủ Xe:</th>
-                                <td><strong>${hs.HoTen}</strong></td>
+                                <th style="width: 35%; color: #e2e8f0;">Chủ Xe:</th>
+                                <td style="color: white;"><strong>${hs.HoTen}</strong></td>
                             </tr>
                             <tr>
-                                <th>CCCD:</th>
-                                <td>${hs.CCCD}</td>
+                                <th style="color: #e2e8f0;">CCCD:</th>
+                                <td style="color: white;">${hs.CCCD}</td>
                             </tr>
                             <tr>
-                                <th>Điện Thoại:</th>
-                                <td>${hs.SoDienThoai}</td>
+                                <th style="color: #e2e8f0;">Điện Thoại:</th>
+                                <td style="color: white;">${hs.SoDienThoai}</td>
                             </tr>
                             <tr>
-                                <th>Địa Chỉ:</th>
-                                <td>${hs.DiaChi}</td>
+                                <th style="color: #e2e8f0;">Địa Chỉ:</th>
+                                <td style="color: white;">${hs.DiaChi}</td>
                             </tr>
                         </table>
                         
-                        <h6 class="text-muted mb-3 mt-4">Thông Tin Phương Tiện</h6>
-                        <table class="table table-sm">
+                        <h6 class="text-white fw-bold mb-3 mt-4 border-bottom pb-2">Thông Tin Phương Tiện</h6>
+                        <table class="table table-sm table-borderless text-white">
                             <tr>
-                                <th>Loại Xe:</th>
-                                <td>${hs.LoaiXe}</td>
+                                <th style="width: 35%; color: #e2e8f0;">Loại Xe:</th>
+                                <td style="color: white;">${hs.LoaiXe}</td>
                             </tr>
                             <tr>
-                                <th>Nhãn Hiệu:</th>
-                                <td>${hs.NhanHieu}</td>
+                                <th style="color: #e2e8f0;">Nhãn Hiệu:</th>
+                                <td style="color: white;">${hs.NhanHieu}</td>
                             </tr>
                             <tr>
-                                <th>Màu Sắc:</th>
-                                <td>${hs.MauSac}</td>
+                                <th style="color: #e2e8f0;">Màu Sắc:</th>
+                                <td style="color: white;">${hs.MauSac}</td>
                             </tr>
                         </table>
                     </div>
@@ -874,6 +872,106 @@ function exportData(format) {
     // Trigger download
     window.location.href = url;
 }
+
+// ===== DELETE & AUTO-SUGGEST/FILL FUNCTIONS =====
+function deleteHs(maHoSo) {
+    if (confirm("Bạn có chắc muốn xóa hồ sơ " + maHoSo + " không?")) {
+        fetch("manage.php?ajax_delete=" + encodeURIComponent(maHoSo))
+            .then(response => response.json())
+            .then(res => {
+                if (res.success) {
+                    showToast('Thành công', res.msg, 'success');
+                    setTimeout(() => location.reload(), 1000);
+                } else {
+                    showToast('Lỗi', res.msg, 'danger');
+                }
+            })
+            .catch(error => {
+                console.error("Delete failed!", error);
+                showToast('Lỗi', 'Lỗi hệ thống khi xóa! Kiểm tra Console.', 'danger');
+            });
+    }
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    let focusTimer;
+    const frmBienSoXe = document.getElementById('frmBienSoXe');
+    const viPhamSuggest = document.getElementById('viPhamSuggest');
+    const autoFillBox = document.getElementById('autoFillBox');
+
+    if (frmBienSoXe) {
+        // Auto-suggest listener
+        frmBienSoXe.addEventListener('keyup', function() {
+            const keyword = this.value.trim();
+            if (keyword.length >= 2) {
+                const formData = new URLSearchParams();
+                formData.append('keyword', keyword);
+                
+                fetch('../ajax/auto_suggest.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                    body: formData.toString()
+                })
+                .then(response => response.text())
+                .then(html => {
+                    viPhamSuggest.innerHTML = html;
+                    viPhamSuggest.classList.remove('d-none');
+                });
+            } else {
+                viPhamSuggest.classList.add('d-none');
+            }
+        });
+
+        // Auto-fill vehicle info on change/blur
+        const triggerAutoFill = function() {
+            const plate = frmBienSoXe.value.trim();
+            clearTimeout(focusTimer);
+            focusTimer = setTimeout(function() {
+                if (plate.length >= 3) {
+                    const formData = new URLSearchParams();
+                    formData.append('plate', plate);
+                    
+                    fetch('../ajax/get_vehicle_info.php', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                        body: formData.toString()
+                    })
+                    .then(response => response.json())
+                    .then(res => {
+                        if (res.success) {
+                            let text = `<b class="text-success">${res.data.HoTen}</b> <br> <i class="fa-solid fa-address-card"></i> ${res.data.CCCD} <br> <i class="fa-solid fa-phone"></i> ${res.data.SoDienThoai} <br> <i class="fa-solid fa-car"></i> Mẫu: ${res.data.LoaiXe} | Nhãn: ${res.data.NhanHieu}`;
+                            autoFillBox.innerHTML = text;
+                            frmBienSoXe.classList.remove('is-invalid');
+                            frmBienSoXe.classList.add('is-valid');
+                        } else {
+                            autoFillBox.innerHTML = '<span class="text-danger"><i class="fa-solid fa-triangle-exclamation"></i> Không tìm thấy xe này trong hệ thống.</span>';
+                            frmBienSoXe.classList.remove('is-valid');
+                            frmBienSoXe.classList.add('is-invalid');
+                        }
+                    });
+                } else {
+                    autoFillBox.innerHTML = '<span class="text-muted fst-italic">Nhập biển số hợp lệ để hiển thị thông tin...</span>';
+                    frmBienSoXe.classList.remove('is-invalid', 'is-valid');
+                }
+            }, 500);
+        };
+
+        frmBienSoXe.addEventListener('change', triggerAutoFill);
+        frmBienSoXe.addEventListener('blur', triggerAutoFill);
+    }
+
+    // Handle click on suggest item
+    document.addEventListener('click', function(e) {
+        if (e.target && e.target.classList.contains('suggest-item')) {
+            const selectedPlate = e.target.innerText.trim();
+            if (frmBienSoXe) {
+                frmBienSoXe.value = selectedPlate;
+                viPhamSuggest.classList.add('d-none');
+                frmBienSoXe.dispatchEvent(new Event('change'));
+            }
+        }
+    });
+});
 </script>
 
 <?php require_once '../includes/footer.php'; ?>
