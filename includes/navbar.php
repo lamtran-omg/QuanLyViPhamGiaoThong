@@ -22,18 +22,18 @@ $adminName = isset($_SESSION['admin_name']) ? $_SESSION['admin_name'] : 'Admin';
             <ul class="navbar-nav me-auto">
                 <?php if ($isLoggedIn): ?>
                     <li class="nav-item">
-                        <a class="nav-link text-white" href="/bai3/admin/index.php" title="Xem thống kê và tra cứu vi phạm">
-                            <i class="fa-solid fa-chart-pie me-1"></i> Thống Kê
+                        <a class="nav-link text-white" href="/bai3/admin/index.php" title="Tra cứu vi phạm và xem thống kê">
+                            <i class="fa-solid fa-magnifying-glass me-1"></i> Tra Cứu
                         </a>
                     </li>
                     <li class="nav-item">
                         <a class="nav-link text-white" href="/bai3/admin/manage.php" title="Quản lý hồ sơ vi phạm">
-                            <i class="fa-solid fa-list-check me-1"></i> Quản Lý
+                            <i class="fa-solid fa-list-check me-1"></i> Quản Lý Vi Phạm
                         </a>
                     </li>
                     <li class="nav-item">
                         <a class="nav-link text-white" href="/bai3/admin/users.php" title="Xem thông tin người dùng">
-                            <i class="fa-solid fa-users me-1"></i> Người Vi Phạm
+                            <i class="fa-solid fa-users me-1"></i> Danh Sách Người Vi Phạm
                         </a>
                     </li>
                     <?php require_once __DIR__ . '/helpers/auth.php'; ?>

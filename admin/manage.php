@@ -1,176 +1,12 @@
 <?php
 // admin/manage.php
+ob_start(); // Bắt đầu capture buffer để có thể xóa sạch HTML nếu là request AJAX xử lý ở cuối file
 
-// Check session and timeout
 require_once '../includes/check-session.php';
 require_once '../includes/helpers/audit_log.php';
-
-// ===== BLOCK XỬ LÝ AJAX =====
-// Đặt header JSON để trình duyệt hiểu đây là data, không phải HTML
-if (isset($_GET['ajax_delete'])) {
-    header('Content-Type: application/json; charset=utf-8');
-    require_once '../config/database.php';
-    
-    // Permission check: Only admin can delete
-    if (!isAdmin()) {
-        if (ob_get_length()) ob_clean();
-        echo json_encode(['success' => false, 'msg' => 'Bạn không có quyền xóa hồ sơ!']);
-        exit;
-    }
-    
-    try {
-        $maHoSo = $_GET['ajax_delete'];
-        $stmt = $conn->prepare("DELETE FROM HoSoViPham WHERE MaHoSo = :ma");
-        $stmt->execute(['ma' => $maHoSo]);
-        
-        // Log the action
-        logAction(
-            LOG_ACTION_DELETE,
-            'Đã xóa hồ sơ vi phạm',
-            $maHoSo
-        );
-        
-        if (ob_get_length()) ob_clean();
-        echo json_encode(['success' => true, 'msg' => 'Đã xóa hồ sơ vi phạm thành công!']);
-    } catch(PDOException $e) {
-        if (ob_get_length()) ob_clean();
-        $msg = mb_convert_encoding($e->getMessage(), 'UTF-8', 'auto');
-        echo json_encode(['success' => false, 'msg' => 'Lỗi khi xóa: ' . $msg]);
-    }
-    exit;
-}
-
-if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['ajax_action'])) {
-    header('Content-Type: application/json; charset=utf-8');
-    require_once '../config/database.php';
-    
-    // Permission check: Both admin and staff can add/edit
-    if (!isAdmin() && !isStaff()) {
-        if (ob_get_length()) ob_clean();
-        echo json_encode(['success' => false, 'msg' => 'Bạn không có quyền thực hiện hành động này!']);
-        exit;
-    }
-    
-    // Nếu là thêm mới, tự động sinh MaHoSo từ MAX
-    if ($_POST['ajax_action'] == 'add' && (empty($_POST['maHoSo']) || $_POST['maHoSo'] == '')) {
-        try {
-            $stmtMax = $conn->query("SELECT MAX(CAST(SUBSTRING(MaHoSo, 3, LEN(MaHoSo)) AS INT)) as MaxNum FROM HoSoViPham WHERE MaHoSo LIKE 'HS%'");
-            $rowMax = $stmtMax->fetch();
-            $maxNum = ($rowMax && $rowMax['MaxNum']) ? (int)$rowMax['MaxNum'] : 0;
-            $_POST['maHoSo'] = 'HS' . str_pad($maxNum + 1, 3, '0', STR_PAD_LEFT);
-        } catch(PDOException $e) {
-            if (ob_get_length()) ob_clean();
-            echo json_encode(['success' => false, 'msg' => 'Lỗi sinh Mã Hồ Sơ: ' . $e->getMessage()]);
-            exit;
-        }
-    }
-    
-    $maHoSo = !empty($_POST['maHoSo']) ? trim($_POST['maHoSo']) : '';
-    $bienSoXe = trim($_POST['bienSoXe']);
-    $maLoi = trim($_POST['maLoi']);
-    
-    // Chuẩn hóa Datetime cho SQL Server
-    $thoiGian = trim($_POST['thoiGian']); // Trim first
-    $thoiGian = str_replace('T', ' ', $thoiGian); 
-    
-    // Ensure format YYYY-MM-DD HH:mm:ss
-    if (strlen($thoiGian) == 16) {
-        $thoiGian .= ':00';
-    }
-    
-    error_log("DEBUG thoiGian: '" . $thoiGian . "' (length: " . strlen($thoiGian) . ")");
-    
-    $diaDiem = trim($_POST['diaDiem']);
-    $trangThai = trim($_POST['trangThai']);
-    $action = $_POST['ajax_action'];
-
-    try {
-        if ($action == 'add') {
-            // Validate required fields
-            if (empty($bienSoXe) || empty($maLoi) || empty($thoiGian) || empty($diaDiem)) {
-                echo json_encode(['success' => false, 'msg' => 'Các trường bắt buộc không được để trống']);
-                exit;
-            }
-            
-            $stmt = $conn->prepare("INSERT INTO HoSoViPham (MaHoSo, BienSoXe, MaLoi, ThoiGianViPham, DiaDiemViPham, TrangThai) VALUES (?, ?, ?, ?, ?, ?)");
-            $stmt->execute([$maHoSo, $bienSoXe, $maLoi, $thoiGian, $diaDiem, $trangThai]);
-            
-            // Log the action
-            logAction(
-                LOG_ACTION_CREATE,
-                'Đã thêm mới hồ sơ vi phạm',
-                $maHoSo
-            );
-            
-            // Handle image upload if provided
-            $imageMsg = '';
-            if (isset($_FILES['evidence_image']) && $_FILES['evidence_image']['error'] === UPLOAD_ERR_OK) {
-                require_once '../includes/helpers/image_handler.php';
-                $imageResult = uploadEvidenceImage(
-                    $_FILES['evidence_image'],
-                    $maHoSo,
-                    $conn,
-                    'Ảnh chứng cứ hồ sơ ' . $maHoSo
-                );
-                if ($imageResult['success']) {
-                    $imageMsg = ' (ảnh: ' . $imageResult['url'] . ')';
-                } else {
-                    error_log("Image upload failed: " . $imageResult['msg']);
-                }
-            }
-            
-            if (ob_get_length()) ob_clean();
-            echo json_encode(['success' => true, 'msg' => 'Thêm mới hồ sơ thành công!' . $imageMsg]);
-        } elseif ($action == 'edit') {
-            // EDIT: Chỉ được sửa 4 fields - MaLoi, ThoiGianViPham, DiaDiemViPham, TrangThai
-            // KHÔNG được sửa: BienSoXe (biển số xe)
-            $stmt = $conn->prepare("UPDATE HoSoViPham SET MaLoi=?, ThoiGianViPham=?, DiaDiemViPham=?, TrangThai=? WHERE MaHoSo=?");
-            $stmt->execute([$maLoi, $thoiGian, $diaDiem, $trangThai, $maHoSo]);
-            
-            // Log the action
-            logAction(
-                LOG_ACTION_UPDATE,
-                'Đã cập nhật hồ sơ vi phạm',
-                $maHoSo
-            );
-            
-            // Handle image upload if provided (replace old image)
-            $imageMsg = '';
-            if (isset($_FILES['evidence_image']) && $_FILES['evidence_image']['error'] === UPLOAD_ERR_OK) {
-                require_once '../includes/helpers/image_handler.php';
-                
-                // Xóa ảnh cũ nếu tồn tại
-                deleteEvidenceImage($maHoSo, $conn);
-                
-                // Upload ảnh mới
-                $imageResult = uploadEvidenceImage(
-                    $_FILES['evidence_image'],
-                    $maHoSo,
-                    $conn,
-                    'Ảnh chứng cứ hồ sơ ' . $maHoSo
-                );
-                if ($imageResult['success']) {
-                    $imageMsg = ' (ảnh: ' . $imageResult['url'] . ')';
-                } else {
-                    error_log("Image upload failed: " . $imageResult['msg']);
-                }
-            }
-            
-            if (ob_get_length()) ob_clean();
-            echo json_encode(['success' => true, 'msg' => 'Cập nhật hồ sơ thành công!' . $imageMsg]);
-        }
-    } catch(PDOException $e) {
-        if (ob_get_length()) ob_clean();
-        $msg = mb_convert_encoding($e->getMessage(), 'UTF-8', 'auto');
-        echo json_encode(['success' => false, 'msg' => 'Lỗi dữ liệu: ' . $msg]);
-    }
-    exit;
-}
-// ==============================================
-
 require_once '../config/database.php';
-require_once '../includes/header.php';
-require_once '../includes/navbar.php';
+
+// Các biến và dữ liệu được nạp trước để phục vụ hiển thị lên giao diện HTML 
 
 // Get data for Search
 $search = $_GET['search'] ?? '';
@@ -192,7 +28,7 @@ if (!empty($search)) {
     if ($searchType == 'BienSoXe') {
         $sql .= " AND pt.BienSoXe LIKE ?";
     } elseif ($searchType == 'HoTen') {
-        $sql .= " AND cx.HoTen LIKE ? COLLATE SQL_Latin1_General_CP1_CI_AI";
+        $sql .= " AND cx.HoTen LIKE ?";
     } elseif ($searchType == 'CCCD') {
         $sql .= " AND cx.CCCD LIKE ?";
     } elseif ($searchType == 'SoDienThoai') {
@@ -229,7 +65,7 @@ if (!empty($search)) {
     if ($searchType == 'BienSoXe') {
         $countSql .= " AND pt.BienSoXe LIKE ?";
     } elseif ($searchType == 'HoTen') {
-        $countSql .= " AND cx.HoTen LIKE ? COLLATE SQL_Latin1_General_CP1_CI_AI";
+        $countSql .= " AND cx.HoTen LIKE ?";
     } elseif ($searchType == 'CCCD') {
         $countSql .= " AND cx.CCCD LIKE ?";
     } elseif ($searchType == 'SoDienThoai') {
@@ -248,16 +84,22 @@ if ($page > $totalPages && $totalPages > 0) {
 }
 
 $offset = ($page - 1) * $itemsPerPage;
-$sql .= " OFFSET CAST(? AS INT) ROWS FETCH NEXT CAST(? AS INT) ROWS ONLY";
+$sql .= " LIMIT ? OFFSET ?";
 
 $stmt = $conn->prepare($sql);
-$paramsWithPagination = array_merge($params, [(int)$offset, (int)$itemsPerPage]);
+$paramsWithPagination = array_merge($params, [(int)$itemsPerPage, (int)$offset]);
 $stmt->execute($paramsWithPagination);
 $hoSoList = $stmt->fetchAll();
 
 // Get Lỗi Vi Phạm list for Dropdown
 $loiList = $conn->query("SELECT * FROM LoiViPham")->fetchAll();
+
+require_once '../includes/header.php';
+require_once '../includes/navbar.php';
 ?>
+
+
+<!-- Trình duyệt hiển thị giao diện này đầu tiên cho người dùng thấy -->
 
 <div class="container mt-4 mb-5">
     <h2 class="fw-bold mb-4 text-primary"><i class="fa-solid fa-list-check me-2"></i>Quản Lý Hồ Sơ Vi Phạm</h2>
@@ -285,7 +127,6 @@ $loiList = $conn->query("SELECT * FROM LoiViPham")->fetchAll();
         </div>
         <div class="col-md-3">
             <form method="GET" class="d-flex gap-2">
-                <!-- Giữ lại các parameter tìm kiếm -->
                 <input type="hidden" name="type" value="<?= $searchType ?>">
                 <input type="hidden" name="search" value="<?= htmlspecialchars($search) ?>">
                 
@@ -304,7 +145,7 @@ $loiList = $conn->query("SELECT * FROM LoiViPham")->fetchAll();
                 </select>
             </form>
         </div>
-        <div class="col-md-2">
+        <div class="col-md-2 mt-2">
             <div class="btn-group w-100" role="group">
                 <button type="button" class="btn btn-outline-info btn-sm" onclick="exportData('csv')" title="Xuất CSV">
                     <i class="fa-solid fa-file-csv me-1"></i>CSV
@@ -428,7 +269,7 @@ $loiList = $conn->query("SELECT * FROM LoiViPham")->fetchAll();
     <?php endif; ?>
 </div>
 
-<!-- Modal: Chi Tiết Hồ Sơ & Ảnh Chứng Cứ -->
+<!-- Chi Tiết Hồ Sơ & Ảnh Chứng Cứ -->
 <div class="modal fade" id="hsDetailModal" tabindex="-1">
     <div class="modal-dialog modal-lg">
         <div class="modal-content rounded-4 border-0">
@@ -524,35 +365,139 @@ $loiList = $conn->query("SELECT * FROM LoiViPham")->fetchAll();
         </div>
     </div>
 </div>
-
 <script>
-// ===== UI HELPERS =====
-function showToast(title, message, type = 'success') {
-    const bgClass = type === 'success' ? 'bg-success' : (type === 'danger' ? 'bg-danger' : 'bg-info');
-    const icon = type === 'success' ? 'fa-check-circle' : (type === 'danger' ? 'fa-exclamation-circle' : 'fa-info-circle');
-    
-    const toastHtml = `
-        <div class="toast align-items-center text-white ${bgClass} border-0 mb-2" role="alert" aria-live="assertive" aria-atomic="true">
-            <div class="d-flex">
-                <div class="toast-body">
-                    <i class="fa-solid ${icon} me-2"></i><strong>${title}</strong>: ${message}
-                </div>
-                <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
-            </div>
-        </div>
-    `;
-    const toastContainer = document.getElementById('toastContainer');
-    toastContainer.insertAdjacentHTML('beforeend', toastHtml);
-    const toastEl = toastContainer.lastElementChild;
-    const toast = new bootstrap.Toast(toastEl, { delay: 3000 });
-    toast.show();
-    
-    toastEl.addEventListener('hidden.bs.toast', () => {
-        toastEl.remove();
+// -------------------------------------------------------------------------
+// Sự kiện tự động kích hoạt ngay khi người dùng gõ phím hoặc chọn danh sách gợi ý biển số
+document.addEventListener('DOMContentLoaded', function() {
+    let focusTimer;
+    const frmBienSoXe = document.getElementById('frmBienSoXe');
+    const viPhamSuggest = document.getElementById('viPhamSuggest');
+    const autoFillBox = document.getElementById('autoFillBox');
+
+    if (frmBienSoXe) {
+        // Auto-suggest listener: Gợi ý biển số khi gõ phím
+        frmBienSoXe.addEventListener('keyup', function() {
+            const keyword = this.value.trim();
+            if (keyword.length >= 2) {
+                const formData = new URLSearchParams();
+                formData.append('keyword', keyword);
+                
+                fetch('../ajax/auto_suggest.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                    body: formData.toString()
+                })
+                .then(response => response.text())
+                .then(html => {
+                    viPhamSuggest.innerHTML = html;
+                    viPhamSuggest.classList.remove('d-none');
+                });
+            } else {
+                viPhamSuggest.classList.add('d-none');
+            }
+        });
+
+        // Auto-fill vehicle info: Điền tự động thông tin chủ xe & phương tiện
+        const triggerAutoFill = function() {
+            const plate = frmBienSoXe.value.trim();
+            clearTimeout(focusTimer);
+            focusTimer = setTimeout(function() {
+                if (plate.length >= 3) {
+                    const formData = new URLSearchParams();
+                    formData.append('plate', plate);
+                    
+                    fetch('../ajax/get_vehicle_info.php', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                        body: formData.toString()
+                    })
+                    .then(response => response.json())
+                    .then(res => {
+                        if (res.success) {
+                            let text = `<b class="text-success">${res.data.HoTen}</b> <br> <i class="fa-solid fa-address-card"></i> ${res.data.CCCD} <br> <i class="fa-solid fa-phone"></i> ${res.data.SoDienThoai} <br> <i class="fa-solid fa-car"></i> Mẫu: ${res.data.LoaiXe} | Nhãn: ${res.data.NhanHieu}`;
+                            autoFillBox.innerHTML = text;
+                            frmBienSoXe.classList.remove('is-invalid');
+                            frmBienSoXe.classList.add('is-valid');
+                        } else {
+                            autoFillBox.innerHTML = '<span class="text-danger"><i class="fa-solid fa-triangle-exclamation"></i> Không tìm thấy xe này trong hệ thống.</span>';
+                            frmBienSoXe.classList.remove('is-valid');
+                            frmBienSoXe.classList.add('is-invalid');
+                        }
+                    });
+                } else {
+                    autoFillBox.innerHTML = '<span class="text-muted fst-italic">Nhập biển số hợp lệ để hiển thị thông tin...</span>';
+                    frmBienSoXe.classList.remove('is-invalid', 'is-valid');
+                }
+            }, 500);
+        };
+
+        frmBienSoXe.addEventListener('change', triggerAutoFill);
+        frmBienSoXe.addEventListener('blur', triggerAutoFill);
+    }
+
+    // Lắng nghe hành động click chuột chọn một biển số được gợi ý
+    document.addEventListener('click', function(e) {
+        if (e.target && e.target.classList.contains('suggest-item')) {
+            const selectedPlate = e.target.innerText.trim();
+            if (frmBienSoXe) {
+                frmBienSoXe.value = selectedPlate;
+                viPhamSuggest.classList.add('d-none');
+                frmBienSoXe.dispatchEvent(new Event('change'));
+            }
+        }
     });
+});
+
+
+
+// Khởi tạo/Nạp dữ liệu lên form trước khi người dùng bắt đầu chỉnh sửa hoặc lưu
+
+// Click "Thêm Hồ Sơ": Reset form trống để sẵn sàng tạo mới
+function resetForm() {
+    document.getElementById('frmAction').value = 'add';
+    document.getElementById('modalTitle').innerHTML = '<i class="fa-solid fa-file-circle-plus me-2"></i>Lập Hồ Sơ Vi Phạm';
+    document.getElementById('viPhamForm').reset();
+    document.getElementById('frmBienSoXe').removeAttribute('readonly');  // Cho nhập
+    document.getElementById('frmBienSoXe').disabled = false;
+    document.getElementById('frmBienSoXe').style.backgroundColor = '';
+    document.getElementById('frmBienSoXe').style.cursor = 'auto';
+    document.getElementById('frmBienSoXe').style.pointerEvents = 'auto';
+    document.getElementById('uploadImageSection').style.display = 'block';
+    document.getElementById('imagePreview').innerHTML = '';
 }
 
-// ===== IMAGE UPLOAD FUNCTIONS =====
+// Click nút "Sửa" ở dòng dữ liệu: Nạp dữ liệu cũ vào Modal Form
+function editHs(hsData) {
+    document.getElementById('frmMaHoSo').value = '';
+    document.getElementById('frmEvidenceImage').value = '';
+    document.getElementById('imagePreview').innerHTML = '';
+    document.getElementById('viPhamSuggest').innerHTML = '';
+    document.getElementById('viPhamSuggest').classList.add('d-none');
+    
+    document.getElementById('frmAction').value = 'edit';
+    document.getElementById('modalTitle').innerHTML = '<i class="fa-solid fa-pen-to-square me-2"></i>Sửa Hồ Sơ Vi Phạm';
+    document.getElementById('frmMaHoSo').value = hsData.MaHoSo;
+    document.getElementById('frmBienSoXe').value = hsData.BienSoXe;
+    document.getElementById('frmBienSoXe').setAttribute('readonly', 'readonly');  // Set readonly attribute
+    document.getElementById('frmBienSoXe').disabled = true;
+    document.getElementById('frmBienSoXe').style.backgroundColor = '#e9ecef';
+    document.getElementById('frmBienSoXe').style.cursor = 'not-allowed';
+    document.getElementById('frmBienSoXe').style.pointerEvents = 'none';  // Ngăn click hoàn toàn
+    
+    document.getElementById('frmMaLoi').value = hsData.MaLoi;
+    document.getElementById('frmThoiGian').value = hsData.ThoiGianViPham;
+    document.getElementById('frmDiaDiem').value = hsData.DiaDiemViPham;
+    document.getElementById('frmTrangThai').value = hsData.TrangThai;
+    
+    document.getElementById('uploadImageSection').style.display = 'block';
+    document.getElementById('frmEvidenceImage').removeAttribute('required');  // Không bắt buộc 
+    
+    // Show modal
+    const modal = new bootstrap.Modal(document.getElementById('viPhamModal'));
+    modal.show();
+}
+
+// Chọn File tải lên: Xử lý đọc và hiển thị hình ảnh xem trước (Preview)
 function previewImage() {
     const input = document.getElementById('frmEvidenceImage');
     const preview = document.getElementById('imagePreview');
@@ -593,51 +538,8 @@ function previewImage() {
     }
 }
 
-function editHs(hsData) {
-    document.getElementById('frmMaHoSo').value = '';
-    document.getElementById('frmEvidenceImage').value = '';
-    document.getElementById('imagePreview').innerHTML = '';
-    document.getElementById('viPhamSuggest').innerHTML = '';
-    document.getElementById('viPhamSuggest').classList.add('d-none');
-    
-    document.getElementById('frmAction').value = 'edit';
-    document.getElementById('modalTitle').innerHTML = '<i class="fa-solid fa-pen-to-square me-2"></i>Sửa Hồ Sơ Vi Phạm';
-    document.getElementById('frmMaHoSo').value = hsData.MaHoSo;
-    document.getElementById('frmBienSoXe').value = hsData.BienSoXe;
-    document.getElementById('frmBienSoXe').setAttribute('readonly', 'readonly');  // Set readonly attribute
-    document.getElementById('frmBienSoXe').disabled = true;
-    document.getElementById('frmBienSoXe').style.backgroundColor = '#e9ecef';
-    document.getElementById('frmBienSoXe').style.cursor = 'not-allowed';
-    document.getElementById('frmBienSoXe').style.pointerEvents = 'none';  // Ngăn click hoàn toàn
-    
-    document.getElementById('frmMaLoi').value = hsData.MaLoi;
-    document.getElementById('frmThoiGian').value = hsData.ThoiGianViPham;
-    document.getElementById('frmDiaDiem').value = hsData.DiaDiemViPham;
-    document.getElementById('frmTrangThai').value = hsData.TrangThai;
-    
-    // ✅ SHOW upload section khi edit (cho phép thay thế ảnh)
-    document.getElementById('uploadImageSection').style.display = 'block';
-    document.getElementById('frmEvidenceImage').removeAttribute('required');  // Không bắt buộc khi edit
-    
-    // Show modal
-    const modal = new bootstrap.Modal(document.getElementById('viPhamModal'));
-    modal.show();
-}
 
-function resetForm() {
-    document.getElementById('frmAction').value = 'add';
-    document.getElementById('modalTitle').innerHTML = '<i class="fa-solid fa-file-circle-plus me-2"></i>Lập Hồ Sơ Vi Phạm';
-    document.getElementById('viPhamForm').reset();
-    document.getElementById('frmBienSoXe').removeAttribute('readonly');  // Enable nhập
-    document.getElementById('frmBienSoXe').disabled = false;
-    document.getElementById('frmBienSoXe').style.backgroundColor = '';
-    document.getElementById('frmBienSoXe').style.cursor = 'auto';
-    document.getElementById('frmBienSoXe').style.pointerEvents = 'auto';
-    document.getElementById('uploadImageSection').style.display = 'block';
-    document.getElementById('imagePreview').innerHTML = '';
-}
-
-// View hồ sơ chi tiết với ảnh
+// Click nút "Xem": AJAX lấy thông tin chi tiết và hiển thị lên modal xem
 function viewHsDetail(maHoSo) {
     fetch('/bai3/ajax/get_hs_detail.php?maHoSo=' + encodeURIComponent(maHoSo))
         .then(response => response.json())
@@ -775,6 +677,7 @@ function viewHsDetail(maHoSo) {
         });
 }
 
+// Click "Lưu Hồ Sơ": AJAX gửi toàn bộ dữ liệu Form để Thêm mới / Cập nhật (POST)
 function submitViPhamForm() {
     const form = document.getElementById('viPhamForm');
     const action = document.getElementById('frmAction').value;
@@ -797,12 +700,9 @@ function submitViPhamForm() {
     formData.append('ajax_action', action);
     
     // Kiểm tra required fields
-    // Khi ADD: cần bienSoXe, maLoi, thoiGian, diaDiem
-    // Khi EDIT: chỉ cần maLoi, thoiGian, diaDiem (bienSoXe là readonly)
     if (action === 'add') {
         if (!formData.get('bienSoXe') || !formData.get('maLoi') || !formData.get('thoiGian') || !formData.get('diaDiem')) {
             alert('Vui lòng điền đầy đủ thông tin bắt buộc!');
-            // Restore disabled state nếu edit
             if (document.getElementById('frmBienSoXe')) {
                 document.getElementById('frmBienSoXe').disabled = true;
             }
@@ -811,13 +711,11 @@ function submitViPhamForm() {
     } else if (action === 'edit') {
         if (!formData.get('maLoi') || !formData.get('thoiGian') || !formData.get('diaDiem')) {
             alert('Vui lòng điền đầy đủ thông tin bắt buộc!');
-            // Restore disabled state
             if (document.getElementById('frmBienSoXe')) {
                 document.getElementById('frmBienSoXe').disabled = true;
             }
             return;
         }
-        // Restore disabled state cho visual
         if (document.getElementById('frmBienSoXe')) {
             document.getElementById('frmBienSoXe').disabled = true;
         }
@@ -835,7 +733,6 @@ function submitViPhamForm() {
             setTimeout(() => location.reload(), 1500);
         } else {
             showToast('Lỗi', data.msg, 'danger');
-            // Restore disabled state nếu edit
             if (action === 'edit' && document.getElementById('frmBienSoXe')) {
                 document.getElementById('frmBienSoXe').disabled = true;
             }
@@ -844,36 +741,13 @@ function submitViPhamForm() {
     .catch(error => {
         console.error('Error:', error);
         showToast('Lỗi', 'Lỗi khi xử lý yêu cầu!', 'danger');
-        // Restore disabled state nếu edit
         if (action === 'edit' && document.getElementById('frmBienSoXe')) {
             document.getElementById('frmBienSoXe').disabled = true;
         }
     });
 }
 
-// ===== EXPORT & OTHER FUNCTIONS =====
-// Export data to CSV or Excel
-function exportData(format) {
-    // Get current filter parameters from form
-    const searchType = document.querySelector('select[name="type"]').value;
-    const searchValue = document.querySelector('input[name="search"]').value;
-    
-    // Get current sort parameters (nếu có hidden fields)
-    const sortField = document.querySelector('select[name="sort"]')?.value || 'thoiGian';
-    const sortDir = document.querySelector('select[name="dir"]')?.value || 'DESC';
-    
-    // Build export URL with all parameters
-    let url = '/bai3/ajax/export_violations.php?format=' + format;
-    if (searchType) url += '&searchType=' + encodeURIComponent(searchType);
-    if (searchValue) url += '&searchValue=' + encodeURIComponent(searchValue);
-    url += '&sort=' + encodeURIComponent(sortField);
-    url += '&dir=' + encodeURIComponent(sortDir);
-    
-    // Trigger download
-    window.location.href = url;
-}
-
-// ===== DELETE & AUTO-SUGGEST/FILL FUNCTIONS =====
+// Click nút "Xóa": AJAX gửi yêu cầu GET lên server xóa bản ghi
 function deleteHs(maHoSo) {
     if (confirm("Bạn có chắc muốn xóa hồ sơ " + maHoSo + " không?")) {
         fetch("manage.php?ajax_delete=" + encodeURIComponent(maHoSo))
@@ -893,85 +767,196 @@ function deleteHs(maHoSo) {
     }
 }
 
-document.addEventListener('DOMContentLoaded', function() {
-    let focusTimer;
-    const frmBienSoXe = document.getElementById('frmBienSoXe');
-    const viPhamSuggest = document.getElementById('viPhamSuggest');
-    const autoFillBox = document.getElementById('autoFillBox');
 
-    if (frmBienSoXe) {
-        // Auto-suggest listener
-        frmBienSoXe.addEventListener('keyup', function() {
-            const keyword = this.value.trim();
-            if (keyword.length >= 2) {
-                const formData = new URLSearchParams();
-                formData.append('keyword', keyword);
-                
-                fetch('../ajax/auto_suggest.php', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                    body: formData.toString()
-                })
-                .then(response => response.text())
-                .then(html => {
-                    viPhamSuggest.innerHTML = html;
-                    viPhamSuggest.classList.remove('d-none');
-                });
-            } else {
-                viPhamSuggest.classList.add('d-none');
-            }
-        });
 
-        // Auto-fill vehicle info on change/blur
-        const triggerAutoFill = function() {
-            const plate = frmBienSoXe.value.trim();
-            clearTimeout(focusTimer);
-            focusTimer = setTimeout(function() {
-                if (plate.length >= 3) {
-                    const formData = new URLSearchParams();
-                    formData.append('plate', plate);
-                    
-                    fetch('../ajax/get_vehicle_info.php', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                        body: formData.toString()
-                    })
-                    .then(response => response.json())
-                    .then(res => {
-                        if (res.success) {
-                            let text = `<b class="text-success">${res.data.HoTen}</b> <br> <i class="fa-solid fa-address-card"></i> ${res.data.CCCD} <br> <i class="fa-solid fa-phone"></i> ${res.data.SoDienThoai} <br> <i class="fa-solid fa-car"></i> Mẫu: ${res.data.LoaiXe} | Nhãn: ${res.data.NhanHieu}`;
-                            autoFillBox.innerHTML = text;
-                            frmBienSoXe.classList.remove('is-invalid');
-                            frmBienSoXe.classList.add('is-valid');
-                        } else {
-                            autoFillBox.innerHTML = '<span class="text-danger"><i class="fa-solid fa-triangle-exclamation"></i> Không tìm thấy xe này trong hệ thống.</span>';
-                            frmBienSoXe.classList.remove('is-valid');
-                            frmBienSoXe.classList.add('is-invalid');
-                        }
-                    });
-                } else {
-                    autoFillBox.innerHTML = '<span class="text-muted fst-italic">Nhập biển số hợp lệ để hiển thị thông tin...</span>';
-                    frmBienSoXe.classList.remove('is-invalid', 'is-valid');
-                }
-            }, 500);
-        };
+// Click "Excel/CSV": Tải tệp tin xuất Excel/CSV từ Server
+function exportData(format) {
+    const searchType = document.querySelector('select[name="type"]').value;
+    const searchValue = document.querySelector('input[name="search"]').value;
+    const sortField = document.querySelector('select[name="sort"]')?.value || 'thoiGian';
+    const sortDir = document.querySelector('select[name="dir"]')?.value || 'DESC';
+    
+    let url = '/bai3/ajax/export_violations.php?format=' + format;
+    if (searchType) url += '&searchType=' + encodeURIComponent(searchType);
+    if (searchValue) url += '&searchValue=' + encodeURIComponent(searchValue);
+    url += '&sort=' + encodeURIComponent(sortField);
+    url += '&dir=' + encodeURIComponent(sortDir);
+    
+    window.location.href = url;
+}
 
-        frmBienSoXe.addEventListener('change', triggerAutoFill);
-        frmBienSoXe.addEventListener('blur', triggerAutoFill);
-    }
-
-    // Handle click on suggest item
-    document.addEventListener('click', function(e) {
-        if (e.target && e.target.classList.contains('suggest-item')) {
-            const selectedPlate = e.target.innerText.trim();
-            if (frmBienSoXe) {
-                frmBienSoXe.value = selectedPlate;
-                viPhamSuggest.classList.add('d-none');
-                frmBienSoXe.dispatchEvent(new Event('change'));
-            }
-        }
+// Hàm hỗ trợ: Hiển thị Toast thông báo kết quả trả về
+function showToast(title, message, type = 'success') {
+    const bgClass = type === 'success' ? 'bg-success' : (type === 'danger' ? 'bg-danger' : 'bg-info');
+    const icon = type === 'success' ? 'fa-check-circle' : (type === 'danger' ? 'fa-exclamation-circle' : 'fa-info-circle');
+    
+    const toastHtml = `
+        <div class="toast align-items-center text-white ${bgClass} border-0 mb-2" role="alert" aria-live="assertive" aria-atomic="true">
+            <div class="d-flex">
+                <div class="toast-body">
+                    <i class="fa-solid ${icon} me-2"></i><strong>${title}</strong>: ${message}
+                </div>
+                <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-toast="toast" aria-label="Close"></button>
+            </div>
+        </div>
+    `;
+    const toastContainer = document.getElementById('toastContainer');
+    toastContainer.insertAdjacentHTML('beforeend', toastHtml);
+    const toastEl = toastContainer.lastElementChild;
+    const toast = new bootstrap.Toast(toastEl, { delay: 3000 });
+    toast.show();
+    
+    toastEl.addEventListener('hidden.bs.toast', () => {
+        toastEl.remove();
     });
-});
+}
 </script>
 
 <?php require_once '../includes/footer.php'; ?>
+
+<?php
+
+// Lớp xử lý dữ liệu database và phản hồi JSON.
+
+if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['ajax_action'])) {
+    ob_end_clean(); // Discard HTML from top to bottom
+    header('Content-Type: application/json; charset=utf-8');
+    
+    if (!isAdmin() && !isStaff()) {
+        echo json_encode(['success' => false, 'msg' => 'Bạn không có quyền thực hiện hành động này!']);
+        exit;
+    }
+        
+    // Nếu là thêm mới, tự động sinh MaHoSo từ MAX
+    if ($_POST['ajax_action'] == 'add' && (empty($_POST['maHoSo']) || $_POST['maHoSo'] == '')) {
+        try {
+            $stmtMax = $conn->query("SELECT MAX(CAST(SUBSTRING(MaHoSo, 3, LEN(MaHoSo)) AS INT)) as MaxNum FROM HoSoViPham WHERE MaHoSo LIKE 'HS%'");
+            $rowMax = $stmtMax->fetch();
+            $maxNum = ($rowMax && $rowMax['MaxNum']) ? (int)$rowMax['MaxNum'] : 0;
+            $_POST['maHoSo'] = 'HS' . str_pad($maxNum + 1, 3, '0', STR_PAD_LEFT);
+        } catch(PDOException $e) {
+            echo json_encode(['success' => false, 'msg' => 'Lỗi sinh Mã Hồ Sơ: ' . $e->getMessage()]);
+            exit;
+        }
+    }
+    
+    $maHoSo = !empty($_POST['maHoSo']) ? trim($_POST['maHoSo']) : '';
+    $bienSoXe = trim($_POST['bienSoXe']);
+    $maLoi = trim($_POST['maLoi']);
+    
+    // Chuẩn hóa Datetime cho SQL Server
+    $thoiGian = trim($_POST['thoiGian']); 
+    $thoiGian = str_replace('T', ' ', $thoiGian); 
+    
+    if (strlen($thoiGian) == 16) {
+        $thoiGian .= ':00';
+    }
+    
+    error_log("DEBUG thoiGian: '" . $thoiGian . "' (length: " . strlen($thoiGian) . ")");
+    
+    $diaDiem = trim($_POST['diaDiem']);
+    $trangThai = trim($_POST['trangThai']);
+    $action = $_POST['ajax_action'];
+
+    try {
+        if ($action == 'add') {
+            if (empty($bienSoXe) || empty($maLoi) || empty($thoiGian) || empty($diaDiem)) {
+                echo json_encode(['success' => false, 'msg' => 'Các trường bắt buộc không được để trống']);
+                exit;
+            }
+            
+            $stmt = $conn->prepare("INSERT INTO HoSoViPham (MaHoSo, BienSoXe, MaLoi, ThoiGianViPham, DiaDiemViPham, TrangThai) VALUES (?, ?, ?, ?, ?, ?)");
+            $stmt->execute([$maHoSo, $bienSoXe, $maLoi, $thoiGian, $diaDiem, $trangThai]);
+            
+            logAction(
+                LOG_ACTION_CREATE,
+                'Đã thêm mới hồ sơ vi phạm',
+                $maHoSo
+            );
+            
+            $imageMsg = '';
+            if (isset($_FILES['evidence_image']) && $_FILES['evidence_image']['error'] === UPLOAD_ERR_OK) {
+                require_once '../includes/helpers/image_handler.php';
+                $imageResult = uploadEvidenceImage(
+                    $_FILES['evidence_image'],
+                    $maHoSo,
+                    $conn,
+                    'Ảnh chứng cứ hồ sơ ' . $maHoSo
+                );
+                if ($imageResult['success']) {
+                    $imageMsg = ' (ảnh: ' . $imageResult['url'] . ')';
+                } else {
+                    error_log("Image upload failed: " . $imageResult['msg']);
+                }
+            }
+            
+            echo json_encode(['success' => true, 'msg' => 'Thêm mới hồ sơ thành công!' . $imageMsg]);
+        } elseif ($action == 'edit') {
+            $stmt = $conn->prepare("UPDATE HoSoViPham SET MaLoi=?, ThoiGianViPham=?, DiaDiemViPham=?, TrangThai=? WHERE MaHoSo=?");
+            $stmt->execute([$maLoi, $thoiGian, $diaDiem, $trangThai, $maHoSo]);
+            
+            logAction(
+                LOG_ACTION_UPDATE,
+                'Đã cập nhật hồ sơ vi phạm',
+                $maHoSo
+            );
+            
+            $imageMsg = '';
+            if (isset($_FILES['evidence_image']) && $_FILES['evidence_image']['error'] === UPLOAD_ERR_OK) {
+                require_once '../includes/helpers/image_handler.php';
+                
+                deleteEvidenceImage($maHoSo, $conn);
+                
+                $imageResult = uploadEvidenceImage(
+                    $_FILES['evidence_image'],
+                    $maHoSo,
+                    $conn,
+                    'Ảnh chứng cứ hồ sơ ' . $maHoSo
+                );
+                if ($imageResult['success']) {
+                    $imageMsg = ' (ảnh: ' . $imageResult['url'] . ')';
+                } else {
+                    error_log("Image upload failed: " . $imageResult['msg']);
+                }
+            }
+            
+            echo json_encode(['success' => true, 'msg' => 'Cập nhật hồ sơ thành công!' . $imageMsg]);
+        }
+    } catch(PDOException $e) {
+        $msg = mb_convert_encoding($e->getMessage(), 'UTF-8', 'auto');
+        echo json_encode(['success' => false, 'msg' => 'Lỗi dữ liệu: ' . $msg]);
+    }
+    exit;
+}
+
+if (isset($_GET['ajax_delete'])) {
+    ob_end_clean(); // Discard HTML from top to bottom
+    header('Content-Type: application/json; charset=utf-8');
+    
+    if (!isAdmin()) {
+        echo json_encode(['success' => false, 'msg' => 'Bạn không có quyền xóa hồ sơ!']);
+        exit;
+    }
+    
+    try {
+        $maHoSo = $_GET['ajax_delete'];
+        $stmt = $conn->prepare("DELETE FROM HoSoViPham WHERE MaHoSo = :ma");
+        $stmt->execute(['ma' => $maHoSo]);
+        
+        logAction(
+            LOG_ACTION_DELETE,
+            'Đã xóa hồ sơ vi phạm',
+            $maHoSo
+        );
+        
+        echo json_encode(['success' => true, 'msg' => 'Đã xóa hồ sơ vi phạm thành công!']);
+    } catch(PDOException $e) {
+        $msg = mb_convert_encoding($e->getMessage(), 'UTF-8', 'auto');
+        echo json_encode(['success' => false, 'msg' => 'Lỗi khi xóa: ' . $msg]);
+    }
+    exit;
+}
+
+// Gửi toàn bộ dữ liệu HTML từ bộ đệm về cho người dùng đối với phiên tải trang thông thường
+ob_end_flush();
+?>

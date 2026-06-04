@@ -17,11 +17,11 @@ if(isset($_POST['plate'])) {
         $results = $stmt->fetchAll();
 
         if (count($results) > 0) {
-            $html = "<div class='card shadow border-0'><div class='card-header bg-danger text-white'><h5 class='mb-0'><i class='fa-solid fa-triangle-exclamation me-2'></i>Kết Quả Tra Cứu: $plate</h5></div><div class='card-body'><div class='table-responsive'><table class='table table-hover table-bordered'><thead><tr><th>Mã HS</th><th>Lỗi</th><th>Thời Gian</th><th>Địa Điểm</th><th>Phạt Tiền</th><th>Trạng Thái</th></tr></thead><tbody>";
+            $html = "<div class='card glass-card border-0 text-white shadow-lg rounded-4'><div class='card-header bg-danger text-white rounded-top-4'><h5 class='mb-0'><i class='fa-solid fa-triangle-exclamation me-2'></i>Kết Quả Tra Cứu: $plate</h5></div><div class='card-body p-4'><div class='table-responsive'><table class='table table-dark table-hover table-bordered border-secondary align-middle mb-0'><thead><tr><th>Mã HS</th><th>Lỗi</th><th>Thời Gian</th><th>Địa Điểm</th><th>Phạt Tiền</th><th>Trạng Thái</th></tr></thead><tbody>";
             foreach($results as $row) {
                 $statusType = ($row['TrangThai'] == 'Đã nộp phạt') ? 'success' : 'warning';
                 $html .= "<tr>
-                            <td>{$row['MaHoSo']}</td>
+                            <td class='fw-semibold text-info'>{$row['MaHoSo']}</td>
                             <td>{$row['TenLoi']}</td>
                             <td>{$row['ThoiGianViPham']}</td>
                             <td>{$row['DiaDiemViPham']}</td>

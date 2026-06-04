@@ -11,15 +11,16 @@ try {
     $totalVehicles = $test1->fetch()['total'];
     
     // Test 2: Get sample data
-    $test2 = $conn->query("SELECT TOP 5 BienSoXe FROM PhuongTien ORDER BY BienSoXe");
+    $test2 = $conn->query("SELECT BienSoXe FROM PhuongTien ORDER BY BienSoXe LIMIT 5");
     $sampleData = $test2->fetchAll(PDO::FETCH_COLUMN);
     
     // Test 3: Search for "29"
     $stmt = $conn->prepare("
-        SELECT TOP 10 BienSoXe 
+        SELECT BienSoXe 
         FROM PhuongTien 
-        WHERE BienSoXe LIKE :kw COLLATE SQL_Latin1_General_CP1_CI_AI
+        WHERE BienSoXe LIKE :kw
         ORDER BY BienSoXe ASC
+        LIMIT 10
     ");
     $stmt->execute(['kw' => "%29%"]);
     $searchResults = $stmt->fetchAll(PDO::FETCH_COLUMN);
