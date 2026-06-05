@@ -830,7 +830,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['ajax_action'])) {
     // Nếu là thêm mới, tự động sinh MaHoSo từ MAX
     if ($_POST['ajax_action'] == 'add' && (empty($_POST['maHoSo']) || $_POST['maHoSo'] == '')) {
         try {
-            $stmtMax = $conn->query("SELECT MAX(CAST(SUBSTRING(MaHoSo, 3, LEN(MaHoSo)) AS INT)) as MaxNum FROM HoSoViPham WHERE MaHoSo LIKE 'HS%'");
+            $stmtMax = $conn->query("SELECT MAX(CAST(SUBSTR(MaHoSo, 3) AS INTEGER)) as MaxNum FROM HoSoViPham WHERE MaHoSo LIKE 'HS%'");
             $rowMax = $stmtMax->fetch();
             $maxNum = ($rowMax && $rowMax['MaxNum']) ? (int)$rowMax['MaxNum'] : 0;
             $_POST['maHoSo'] = 'HS' . str_pad($maxNum + 1, 3, '0', STR_PAD_LEFT);

@@ -9,7 +9,7 @@
 function getNextMaHinhAnh($conn)
 {
     try {
-        $stmt = $conn->query("SELECT MAX(CAST(SUBSTRING(MaHinhAnh, 3, LEN(MaHinhAnh)) AS INT)) as MaxNum FROM HinhAnhChungCu WHERE MaHinhAnh LIKE 'HA%'");
+        $stmt = $conn->query("SELECT MAX(CAST(SUBSTR(MaHinhAnh, 3) AS INTEGER)) as MaxNum FROM HinhAnhChungCu WHERE MaHinhAnh LIKE 'HA%'");
         $row = $stmt->fetch();
         $maxNum = ($row && $row['MaxNum']) ? (int)$row['MaxNum'] : 0;
         return 'HA' . str_pad($maxNum + 1, 3, '0', STR_PAD_LEFT);
